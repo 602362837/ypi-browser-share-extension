@@ -14,6 +14,7 @@ This project is intentionally separate from `@alan-zhao/yolk-pi-web` so it is no
   - current selection
   - safe interactive element summaries
 - Supports controlled commands (`click`, `type`, `scroll`, `navigate`) through YPI Browser Share tools.
+- Receives approved commands through background best-effort long-polling with a Chrome alarms wakeup fallback, so the popup is not required to stay open.
 - Keeps risky actions behind ypi-side confirmation.
 
 ## Requirements
@@ -80,6 +81,8 @@ ABC-123
 
 The share is bound only to that current session. This is the main safety mechanism to avoid sharing the page to the wrong chat when multiple sessions are open.
 
+You can also bind from a brand-new YPI chat before sending the first message. YPI web will lazily create a real empty chat/session, bind the share to it, and reuse that same session for the first prompt so first-turn Browser Share tools can inspect the page. After the first prompt, the chat title is seeded from that first user message rather than staying untitled.
+
 ### 4. Use with the agent
 
 Once bound, the agent can use Browser Share tools in that session:
@@ -92,7 +95,7 @@ Once bound, the agent can use Browser Share tools in that session:
 - `browser_share_scroll`
 - `browser_share_navigate`
 
-Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension. Risky commands require confirmation in ypi before the extension can execute them.
+Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension and ypi waits for a terminal result (`succeeded`, `failed`, `rejected`, or `timeout`, default 90 seconds) instead of returning only a queued command. In read-only mode every action requires one-time confirmation; in interactive mode `type` and `navigate` still require confirmation while `click` and `scroll` can run directly.
 
 ## Security and privacy
 
@@ -101,7 +104,8 @@ The extension is designed for local, explicit sharing:
 - It talks only to local ypi host permissions:
   - `http://localhost:30141/*`
   - `http://127.0.0.1:30141/*`
-- It does not use Chrome remote debugging or CDP.
+- It does not use Chrome remote debugging or CDP in the MVP.
+- It does not request the `debugger` permission.
 - It does not request `<all_urls>` host access.
 - It injects the content script only after the user clicks share.
 - Share codes are short-lived and single-use on the ypi side.
@@ -116,8 +120,10 @@ The extension is designed for local, explicit sharing:
 ## Current limitations
 
 - This is an unpacked-extension MVP, not a Chrome Web Store package.
-- Command polling is lightweight and popup-driven; keep the extension popup available or use **刷新快照** to sync while testing actions.
-- Background execution can later be upgraded to Chrome alarms, an offscreen document, WebSocket, or SSE.
+- Command transport is best-effort background long-polling with a Chrome alarms fallback; the popup is status/manual-control UI and is not required to stay open for action execution.
+- MV3 service workers can still be suspended by Chrome, so command execution may pause until the next poll/alarm wakeup. The popup shows last poll, last snapshot, transport status, and the most recent command when available.
+- Future transport options include an offscreen document, WebSocket, or SSE if MV3 best-effort polling is not reliable enough.
+- The MVP intentionally does not use the Chrome `debugger` API/CDP and the manifest has no `debugger` permission.
 - The default bridge URL is currently fixed to `http://localhost:30141` in storage defaults.
 
 ## Development
@@ -163,4 +169,5 @@ scripts/validate.mjs        # lightweight validation
 
 - Check the Browser Share panel in ypi for pending approval.
 - Click **允许一次** for the command.
-- Keep the extension popup open briefly or click **刷新快照** to trigger sync during MVP testing.
+- Open the popup to inspect last poll, transport status, and last command metadata.
+- Background long-polling should pick up approved commands without keeping the popup open; click **刷新快照** as a manual fallback if Chrome has suspended the service worker.

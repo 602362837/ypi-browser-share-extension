@@ -1,5 +1,10 @@
 const TEXT_LIMIT = 12000;
 const ELEMENT_LIMIT = 80;
+const ACTION_SETTLE_DELAY_MS = 350;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function isVisible(element) {
   const style = window.getComputedStyle(element);
@@ -29,8 +34,18 @@ function labelFor(element) {
 
 function isSensitive(element) {
   const inputType = (element.getAttribute("type") || "").toLowerCase();
-  const name = `${element.getAttribute("name") || ""} ${element.id || ""} ${element.getAttribute("autocomplete") || ""}`.toLowerCase();
-  return inputType === "password" || /password|passwd|credit|card|cvv|cvc|token|secret|otp|2fa/.test(name);
+  const sensitiveText = [
+    element.getAttribute("name"),
+    element.id,
+    element.getAttribute("autocomplete"),
+    element.getAttribute("aria-label"),
+    element.getAttribute("placeholder"),
+    element.getAttribute("data-testid"),
+  ].filter(Boolean).join(" ").toLowerCase();
+  return element.hidden
+    || inputType === "hidden"
+    || inputType === "password"
+    || /password|passwd|passcode|credit|card|cc-|cc_|cvv|cvc|token|secret|otp|2fa|mfa|auth|verification/.test(sensitiveText);
 }
 
 function elementIdFor(element, index) {
@@ -40,13 +55,17 @@ function elementIdFor(element, index) {
   return `${tag}:${index}:${label.slice(0, 50)}`;
 }
 
-function collectElements() {
+function buildElementIndex() {
   const selector = "a,button,input,textarea,select,[role='button'],[role='link'],[contenteditable='true']";
-  return Array.from(document.querySelectorAll(selector)).filter(isVisible).slice(0, ELEMENT_LIMIT).map((element, index) => {
+  const byId = new Map();
+  const elements = Array.from(document.querySelectorAll(selector)).filter(isVisible).slice(0, ELEMENT_LIMIT);
+  const summaries = elements.map((element, index) => {
     const tagName = element.tagName.toLowerCase();
     const sensitive = isSensitive(element);
+    const elementId = elementIdFor(element, index);
+    byId.set(elementId, element);
     return {
-      elementId: elementIdFor(element, index),
+      elementId,
       tagName,
       role: element.getAttribute("role") || undefined,
       label: labelFor(element),
@@ -56,9 +75,14 @@ function collectElements() {
       isSensitive: sensitive,
     };
   });
+  return { summaries, byId };
 }
 
-function collectSnapshot() {
+function collectElements() {
+  return buildElementIndex().summaries;
+}
+
+function collectSnapshot(elementIndex = buildElementIndex()) {
   const visibleText = (document.body?.innerText || "").replace(/\s+/g, " ").trim().slice(0, TEXT_LIMIT);
   const selection = window.getSelection()?.toString().slice(0, 4000) || undefined;
   return {
@@ -67,48 +91,58 @@ function collectSnapshot() {
     visibleText,
     selection,
     focusedElementId: document.activeElement ? elementIdFor(document.activeElement, 0) : undefined,
-    elements: collectElements(),
+    elements: elementIndex.summaries,
     warnings: ["Snapshot excludes password/payment/token-like field values and hidden fields."],
   };
 }
 
-function findElement(elementId) {
+function findElement(elementId, elementIndex) {
   if (!elementId) return null;
-  if (elementId.startsWith("id:")) return document.getElementById(elementId.slice(3));
-  return collectElements().map((summary) => summary.elementId).indexOf(elementId) >= 0
-    ? Array.from(document.querySelectorAll("a,button,input,textarea,select,[role='button'],[role='link'],[contenteditable='true']")).filter(isVisible)[collectElements().findIndex((summary) => summary.elementId === elementId)]
-    : null;
+  if (elementIndex.byId.has(elementId)) return elementIndex.byId.get(elementId);
+  if (elementId.startsWith("id:")) {
+    const element = document.getElementById(elementId.slice(3));
+    return element && isVisible(element) ? element : null;
+  }
+  return null;
 }
 
-function executeCommand(command) {
+async function executeCommand(command) {
   if (command.type === "navigate") {
     location.href = command.url;
+    await delay(ACTION_SETTLE_DELAY_MS);
     return { ok: true, message: "Navigation started", snapshot: collectSnapshot() };
   }
   if (command.type === "scroll") {
     window.scrollBy(command.deltaX || 0, command.deltaY || 600);
+    await delay(ACTION_SETTLE_DELAY_MS);
     return { ok: true, message: "Scrolled", snapshot: collectSnapshot() };
   }
-  const element = findElement(command.elementId);
-  if (!element) return { ok: false, message: "Element not found", snapshot: collectSnapshot() };
-  if (isSensitive(element)) return { ok: false, message: "Refused to operate on sensitive field", snapshot: collectSnapshot() };
+
+  const elementIndex = buildElementIndex();
+  const element = findElement(command.elementId, elementIndex);
+  if (!element) return { ok: false, message: "Element not found", snapshot: collectSnapshot(elementIndex) };
+  if (isSensitive(element)) return { ok: false, message: "Refused to operate on sensitive field", snapshot: collectSnapshot(elementIndex) };
+
   if (command.type === "click") {
     element.click();
+    await delay(ACTION_SETTLE_DELAY_MS);
     return { ok: true, message: "Clicked", snapshot: collectSnapshot() };
   }
   if (command.type === "type") {
     element.focus();
     if ("value" in element) {
       element.value = command.text || "";
-      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: command.text || "" }));
       element.dispatchEvent(new Event("change", { bubbles: true }));
     } else {
       element.textContent = command.text || "";
-      element.dispatchEvent(new Event("input", { bubbles: true }));
+      element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: command.text || "" }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    await delay(ACTION_SETTLE_DELAY_MS);
     return { ok: true, message: "Typed", snapshot: collectSnapshot() };
   }
-  return { ok: false, message: "Unsupported command", snapshot: collectSnapshot() };
+  return { ok: false, message: "Unsupported command", snapshot: collectSnapshot(elementIndex) };
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -116,7 +150,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     sendResponse({ ok: true, snapshot: collectSnapshot() });
   }
   if (message?.type === "YPI_EXECUTE_COMMAND") {
-    sendResponse({ ok: true, result: executeCommand(message.command) });
+    executeCommand(message.command)
+      .then((result) => sendResponse({ ok: true, result }))
+      .catch((error) => sendResponse({ ok: false, result: { ok: false, message: String(error), snapshot: collectSnapshot() } }));
   }
   return true;
 });

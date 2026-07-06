@@ -13,6 +13,19 @@
     <button id="share">分享当前页</button>
     <button id="refresh">刷新快照</button>
     <button id="stop" class="danger">停止分享</button>
+    <section id="activeShareBox" class="panel hidden">
+      <h2>当前分享状态</h2>
+      <div id="activeShareTitle" class="title"></div>
+      <div id="activeShareUrl" class="url"></div>
+      <dl>
+        <div><dt>权限模式</dt><dd id="permissionMode">—</dd></div>
+        <div><dt>最近轮询</dt><dd id="lastPoll">—</dd></div>
+        <div><dt>最近快照</dt><dd id="lastSnapshot">—</dd></div>
+        <div><dt>传输状态</dt><dd id="transportStatus">—</dd></div>
+        <div><dt>最近命令</dt><dd id="lastCommand">—</dd></div>
+      </dl>
+      <p class="muted small">命令由后台 service worker best-effort 长轮询接收；popup 可关闭。</p>
+    </section>
     <section id="codeBox" class="code-box hidden">
       <div class="muted">在目标 ypi chat/session 输入分享码：</div>
       <div id="shareCode" class="code"></div>
