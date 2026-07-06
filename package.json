@@ -1,0 +1,14 @@
+{
+  "name": "ypi-browser-share-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome MV3 extension for sharing the active tab with a local YPI session via short share codes.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/602362837/ypi-browser-share-extension.git"
+  },
+  "scripts": {
+    "build": "node scripts/validate.mjs"
+  }
+}

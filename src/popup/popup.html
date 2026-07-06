@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>YPI Browser Share</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main>
+    <h1>YPI Browser Share</h1>
+    <p id="status" class="muted">检查本地 ypi 连接中…</p>
+    <label class="row"><input id="interactive" type="checkbox" /> 允许操作（高风险仍需 ypi 确认）</label>
+    <button id="share">分享当前页</button>
+    <button id="refresh">刷新快照</button>
+    <button id="stop" class="danger">停止分享</button>
+    <section id="codeBox" class="code-box hidden">
+      <div class="muted">在目标 ypi chat/session 输入分享码：</div>
+      <div id="shareCode" class="code"></div>
+      <div id="expires" class="muted"></div>
+    </section>
+    <p id="error" class="error"></p>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

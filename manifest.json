@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "YPI Browser Share",
+  "version": "0.1.0",
+  "description": "Share the current Chrome tab with a selected YPI chat/session using a short code.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://localhost:30141/*", "http://127.0.0.1:30141/*"],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "YPI Browser Share"
+  },
+  "background": {
+    "service_worker": "src/service-worker/service-worker.js",
+    "type": "module"
+  }
+}

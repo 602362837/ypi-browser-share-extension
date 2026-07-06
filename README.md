@@ -1,0 +1,166 @@
+# YPI Browser Share Extension
+
+Chrome MV3 extension for sharing the current Chrome tab with a specific YPI chat/session through a local `ypi` web bridge.
+
+This project is intentionally separate from `@alan-zhao/yolk-pi-web` so it is not included in the ypi web npm package or Next.js build output.
+
+## What it does
+
+- Lets the user click **分享当前页** in Chrome and generate a short one-time share code.
+- Lets the user paste that share code into the target YPI chat/session to bind the page explicitly.
+- Sends sanitized page snapshots to local ypi:
+  - URL/title/origin
+  - visible text summary
+  - current selection
+  - safe interactive element summaries
+- Supports controlled commands (`click`, `type`, `scroll`, `navigate`) through YPI Browser Share tools.
+- Keeps risky actions behind ypi-side confirmation.
+
+## Requirements
+
+- Chrome or a Chromium-based browser with extension developer mode.
+- ypi web running locally on the default port:
+
+```bash
+ypi
+# or from yolk-pi-web source:
+npm run dev
+```
+
+Default bridge URL: `http://localhost:30141`.
+
+## Install in Chrome
+
+1. Open Chrome Extensions:
+   - `chrome://extensions/`
+2. Enable **Developer mode**.
+3. Click **Load unpacked**.
+4. Select this directory:
+
+```text
+~/gitProjects/ypi-browser-share-extension
+```
+
+5. Pin **YPI Browser Share** if desired.
+
+## How to use
+
+### 1. Start ypi web
+
+Start ypi locally and open the target chat/session.
+
+```bash
+ypi
+```
+
+or in the ypi web source repo:
+
+```bash
+npm run dev
+```
+
+### 2. Generate a share code in Chrome
+
+1. Navigate to the page you want to share.
+2. Click the **YPI Browser Share** extension icon.
+3. Keep the default read-only mode, or enable **允许操作** if you want to allow controlled actions.
+4. Click **分享当前页**.
+5. Copy the displayed short code, for example:
+
+```text
+ABC-123
+```
+
+### 3. Bind the code in the correct YPI chat/session
+
+1. Go to the exact YPI chat/session that should receive the page.
+2. Click **绑定浏览器分享** in the chat input toolbar.
+3. Paste the share code.
+4. Click **绑定**.
+
+The share is bound only to that current session. This is the main safety mechanism to avoid sharing the page to the wrong chat when multiple sessions are open.
+
+### 4. Use with the agent
+
+Once bound, the agent can use Browser Share tools in that session:
+
+- `browser_share_status`
+- `browser_share_snapshot`
+- `browser_share_get_selection`
+- `browser_share_click`
+- `browser_share_type`
+- `browser_share_scroll`
+- `browser_share_navigate`
+
+Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension. Risky commands require confirmation in ypi before the extension can execute them.
+
+## Security and privacy
+
+The extension is designed for local, explicit sharing:
+
+- It talks only to local ypi host permissions:
+  - `http://localhost:30141/*`
+  - `http://127.0.0.1:30141/*`
+- It does not use Chrome remote debugging or CDP.
+- It does not request `<all_urls>` host access.
+- It injects the content script only after the user clicks share.
+- Share codes are short-lived and single-use on the ypi side.
+- Agent tools are scoped to the current ypi session binding and do not accept arbitrary `shareId` input.
+- The snapshot collector refuses to include sensitive field values such as:
+  - password fields
+  - card/CVV/payment-like fields
+  - token/secret/OTP-like fields
+  - hidden field values
+- It does not read cookies or localStorage.
+
+## Current limitations
+
+- This is an unpacked-extension MVP, not a Chrome Web Store package.
+- Command polling is lightweight and popup-driven; keep the extension popup available or use **刷新快照** to sync while testing actions.
+- Background execution can later be upgraded to Chrome alarms, an offscreen document, WebSocket, or SSE.
+- The default bridge URL is currently fixed to `http://localhost:30141` in storage defaults.
+
+## Development
+
+Validate the extension project:
+
+```bash
+npm run build
+```
+
+The build script currently validates the manifest and required source files.
+
+Project structure:
+
+```text
+manifest.json
+src/popup/                 # popup UI
+src/service-worker/         # bridge calls and command polling
+src/content/                # page snapshot and command execution
+scripts/validate.mjs        # lightweight validation
+```
+
+## Troubleshooting
+
+### The popup says ypi is unavailable
+
+- Make sure ypi web is running on `http://localhost:30141`.
+- Open `http://localhost:30141/api/browser-share/health` in the browser; it should return JSON with `ok: true`.
+
+### The share code does not bind
+
+- Share codes expire and are single-use.
+- Generate a new code from the extension popup.
+- Make sure you paste the code into the intended YPI chat/session.
+
+### The agent cannot see the page
+
+- Confirm the Browser Share pill in the YPI chat input shows a bound Chrome page.
+- Click **刷新快照** in the extension popup.
+- Ask the agent to call `browser_share_status` first.
+
+### An action command does not execute
+
+- Check the Browser Share panel in ypi for pending approval.
+- Click **允许一次** for the command.
+- Keep the extension popup open briefly or click **刷新快照** to trigger sync during MVP testing.
