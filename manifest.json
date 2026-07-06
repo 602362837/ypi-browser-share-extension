@@ -3,8 +3,21 @@
   "name": "YPI Browser Share",
   "version": "0.1.0",
   "description": "Share the current Chrome tab with a selected YPI chat/session using a short code.",
-  "permissions": ["activeTab", "scripting", "storage", "alarms"],
-  "host_permissions": ["http://localhost:30141/*", "http://127.0.0.1:30141/*"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "alarms",
+    "debugger"
+  ],
+  "host_permissions": [
+    "http://localhost:30141/*",
+    "http://127.0.0.1:30141/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "action": {
     "default_popup": "src/popup/popup.html",
     "default_title": "YPI Browser Share"

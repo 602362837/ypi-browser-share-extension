@@ -8,7 +8,20 @@
 <body>
   <main>
     <h1>YPI Browser Share</h1>
-    <p id="status" class="muted">检查本地 ypi 连接中…</p>
+    <section class="panel settings-panel">
+      <h2>蛋黄派服务地址</h2>
+      <label class="field">
+        <span>ypi web base URL</span>
+        <input id="baseUrl" type="url" spellcheck="false" placeholder="http://localhost:30141" />
+      </label>
+      <div class="button-row">
+        <button id="saveBaseUrl" type="button">保存并测试</button>
+        <button id="resetBaseUrl" type="button" class="secondary">重置为本机默认</button>
+      </div>
+      <p id="connectionStatus" class="muted small">检查 ypi 连接中…</p>
+      <p id="securityHint" class="warning small hidden">请仅连接可信内网或受保护反代；ypi web 本身不是公网服务。</p>
+    </section>
+    <p id="status" class="muted">检查 ypi 连接中…</p>
     <label class="row"><input id="interactive" type="checkbox" /> 允许操作（高风险仍需 ypi 确认）</label>
     <button id="share">分享当前页</button>
     <button id="refresh">刷新快照</button>
@@ -18,6 +31,7 @@
       <div id="activeShareTitle" class="title"></div>
       <div id="activeShareUrl" class="url"></div>
       <dl>
+        <div><dt>服务地址</dt><dd id="activeBaseUrl">—</dd></div>
         <div><dt>权限模式</dt><dd id="permissionMode">—</dd></div>
         <div><dt>最近轮询</dt><dd id="lastPoll">—</dd></div>
         <div><dt>最近快照</dt><dd id="lastSnapshot">—</dd></div>

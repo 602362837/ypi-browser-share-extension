@@ -4,13 +4,22 @@ h1 { font-size: 16px; margin: 0 0 10px; }
 h2 { font-size: 13px; margin: 0 0 8px; color: #e5e7eb; }
 button { width: 100%; margin-top: 8px; border: 0; border-radius: 8px; padding: 9px 10px; background: #2563eb; color: white; font-weight: 650; cursor: pointer; }
 button:hover { background: #1d4ed8; }
+button.secondary { background: rgba(148, 163, 184, .18); color: #d1d5db; }
+button.secondary:hover { background: rgba(148, 163, 184, .28); }
 button.danger { background: rgba(239, 68, 68, .16); color: #fca5a5; }
 button.danger:hover { background: rgba(239, 68, 68, .26); }
+button:disabled { cursor: wait; opacity: .68; }
 .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; color: #d1d5db; }
+.field { display: grid; gap: 6px; color: #d1d5db; }
+.field input { box-sizing: border-box; width: 100%; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 8px 9px; background: rgba(17, 24, 39, .82); color: #f9fafb; outline: none; }
+.field input:focus { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(37, 99, 235, .28); }
+.button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .muted { color: #9ca3af; line-height: 1.4; }
+.warning { color: #fbbf24; line-height: 1.4; }
 .small { font-size: 12px; margin: 8px 0 0; }
 .error { color: #f87171; min-height: 18px; white-space: pre-wrap; }
 .panel, .code-box { margin-top: 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 10px; background: rgba(255,255,255,.06); }
+.settings-panel { margin-top: 0; margin-bottom: 10px; }
 .hidden { display: none; }
 .title { font-weight: 700; color: #f9fafb; overflow-wrap: anywhere; }
 .url { margin-top: 3px; color: #93c5fd; font-size: 12px; overflow-wrap: anywhere; }

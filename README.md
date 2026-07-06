@@ -20,7 +20,7 @@ This project is intentionally separate from `@alan-zhao/yolk-pi-web` so it is no
 ## Requirements
 
 - Chrome or a Chromium-based browser with extension developer mode.
-- ypi web running locally on the default port:
+- ypi web running locally or at a trusted custom address:
 
 ```bash
 ypi
@@ -28,7 +28,7 @@ ypi
 npm run dev
 ```
 
-Default bridge URL: `http://localhost:30141`.
+Default bridge URL: `http://localhost:30141`. The popup can save and test another `http://` or `https://` base URL, including a custom port, LAN IP, HTTPS reverse proxy, or reverse-proxy path prefix such as `https://example.com/ypi`.
 
 ## Install in Chrome
 
@@ -59,6 +59,8 @@ or in the ypi web source repo:
 ```bash
 npm run dev
 ```
+
+If ypi web is not on `http://localhost:30141`, open the extension popup, enter the ypi web base URL under **蛋黄派服务地址**, then click **保存并测试**. The extension normalizes the URL, preserves any path prefix, requests Chrome host permission for non-default origins, and tests `/api/browser-share/health` before saving.
 
 ### 2. Generate a share code in Chrome
 
@@ -99,15 +101,16 @@ Read-only tools can inspect the shared page snapshot. Action tools create comman
 
 ## Security and privacy
 
-The extension is designed for local, explicit sharing:
+The extension is designed for explicit sharing with a trusted ypi web service:
 
-- It talks only to local ypi host permissions:
+- It has default host permissions only for:
   - `http://localhost:30141/*`
   - `http://127.0.0.1:30141/*`
-- It does not use Chrome remote debugging or CDP in the MVP.
-- It does not request the `debugger` permission.
-- It does not request `<all_urls>` host access.
-- It injects the content script only after the user clicks share.
+- Custom service addresses use Chrome runtime optional host permission (`http://*/*` / `https://*/*`) and are requested only when the user saves that address.
+- It does not request `<all_urls>` default host access.
+- The main extension manifest includes Chrome `debugger` permission and uses CDP as the primary capture/action path for the active shared tab.
+- Screenshot data can be captured through CDP with size bounds and is sent through the existing Browser Share bridge with the rest of the sanitized snapshot.
+- It injects the content script only after the user clicks share, as a fallback/supplement to debugger capture.
 - Share codes are short-lived and single-use on the ypi side.
 - Agent tools are scoped to the current ypi session binding and do not accept arbitrary `shareId` input.
 - The snapshot collector refuses to include sensitive field values such as:
@@ -123,8 +126,8 @@ The extension is designed for local, explicit sharing:
 - Command transport is best-effort background long-polling with a Chrome alarms fallback; the popup is status/manual-control UI and is not required to stay open for action execution.
 - MV3 service workers can still be suspended by Chrome, so command execution may pause until the next poll/alarm wakeup. The popup shows last poll, last snapshot, transport status, and the most recent command when available.
 - Future transport options include an offscreen document, WebSocket, or SSE if MV3 best-effort polling is not reliable enough.
-- The MVP intentionally does not use the Chrome `debugger` API/CDP and the manifest has no `debugger` permission.
-- The default bridge URL is currently fixed to `http://localhost:30141` in storage defaults.
+- Chrome shows a debugger infobar while CDP is attached, and DevTools/other debuggers can conflict with attach attempts; the extension falls back to content-script/tabs behavior when possible.
+- New shares use the saved service address. If an active share was created before changing settings, stop and recreate the share to move it to the new ypi service.
 
 ## Development
 
@@ -150,8 +153,9 @@ scripts/validate.mjs        # lightweight validation
 
 ### The popup says ypi is unavailable
 
-- Make sure ypi web is running on `http://localhost:30141`.
-- Open `http://localhost:30141/api/browser-share/health` in the browser; it should return JSON with `ok: true`.
+- Make sure ypi web is running at the popup's configured service address.
+- Open `<configured-base-url>/api/browser-share/health` in the browser; it should return JSON with `ok: true`.
+- If you use a LAN IP, custom domain, or reverse proxy, click **保存并测试** again and accept the Chrome host permission prompt.
 
 ### The share code does not bind
 

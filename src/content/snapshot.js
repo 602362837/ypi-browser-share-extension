@@ -55,6 +55,35 @@ function elementIdFor(element, index) {
   return `${tag}:${index}:${label.slice(0, 50)}`;
 }
 
+function selectorFor(element) {
+  if (element.id) return `#${CSS.escape(element.id)}`;
+  const parts = [];
+  let current = element;
+  while (current && current.nodeType === Node.ELEMENT_NODE && parts.length < 4) {
+    const tag = current.tagName.toLowerCase();
+    const parent = current.parentElement;
+    if (!parent) {
+      parts.unshift(tag);
+      break;
+    }
+    const siblings = Array.from(parent.children).filter((item) => item.tagName === current.tagName);
+    const index = siblings.indexOf(current) + 1;
+    parts.unshift(siblings.length > 1 ? `${tag}:nth-of-type(${index})` : tag);
+    current = parent;
+  }
+  return parts.join(" > ").slice(0, 500);
+}
+
+function boundsFor(element) {
+  const rect = element.getBoundingClientRect();
+  return {
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  };
+}
+
 function buildElementIndex() {
   const selector = "a,button,input,textarea,select,[role='button'],[role='link'],[contenteditable='true']";
   const byId = new Map();
@@ -73,6 +102,8 @@ function buildElementIndex() {
       inputType: element.getAttribute("type") || undefined,
       href: tagName === "a" ? element.href : undefined,
       isSensitive: sensitive,
+      bounds: boundsFor(element),
+      selector: selectorFor(element),
     };
   });
   return { summaries, byId };
@@ -92,6 +123,14 @@ function collectSnapshot(elementIndex = buildElementIndex()) {
     selection,
     focusedElementId: document.activeElement ? elementIdFor(document.activeElement, 0) : undefined,
     elements: elementIndex.summaries,
+    viewport: {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      deviceScaleFactor: window.devicePixelRatio || 1,
+      scrollX: window.scrollX || 0,
+      scrollY: window.scrollY || 0,
+    },
+    captureMode: "dom",
     warnings: ["Snapshot excludes password/payment/token-like field values and hidden fields."],
   };
 }
