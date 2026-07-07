@@ -1,96 +1,101 @@
 # YPI Browser Share Extension
 
-Chrome MV3 extension for sharing the current Chrome tab with a specific YPI chat/session through a local `ypi` web bridge.
+YPI Browser Share 是一个 Chrome Manifest V3 扩展，用于把当前 Chrome 标签页安全、明确地分享给指定的 YPI 聊天/会话。扩展会通过本地或可信的 `ypi` Web 桥接服务生成一次性分享码，并在用户完成绑定后向对应会话提供页面快照和受控浏览器操作能力。
 
-This project is intentionally separate from `@alan-zhao/yolk-pi-web` so it is not included in the ypi web npm package or Next.js build output.
+本项目有意独立于 `@alan-zhao/yolk-pi-web`，不会被打包进 ypi web 的 npm 包或 Next.js 构建产物中。
 
-## What it does
+## 功能概览
 
-- Lets the user click **分享当前页** in Chrome and generate a short one-time share code.
-- Lets the user paste that share code into the target YPI chat/session to bind the page explicitly.
-- Attaches Chrome debugger to the selected tab for the lifetime of an active share, so Chrome's debugger infobar remains a visible sharing signal.
-- Sends sanitized page snapshots to local ypi:
-  - URL/title/origin
-  - visible text summary
-  - current selection
-  - safe interactive element summaries
-  - bounded debugger/screenshot metadata when available
-- Supports controlled commands (`click`, `type`, `scroll`, `navigate`) through YPI Browser Share tools using the persistent debugger.
-- Receives approved commands through background best-effort long-polling with a Chrome alarms wakeup fallback, so the popup is not required to stay open.
-- Shows who can operate the tab: no one before binding, then the bound ypi service/session and permission mode after binding.
-- Keeps risky actions behind ypi-side confirmation.
+- 在 Chrome 中点击 **分享当前页**，生成短时有效的一次性分享码。
+- 在目标 YPI 聊天/会话中粘贴分享码，明确绑定当前页面。
+- 分享期间持续附加 Chrome debugger，让 Chrome 顶部 debugger 提示条成为可见的分享状态信号。
+- 向本地 ypi 发送经过脱敏的页面快照，包括：
+  - URL、标题、来源域名；
+  - 可见文本摘要；
+  - 当前选中文本；
+  - 安全的交互元素摘要；
+  - 可用时的受限 debugger/截图元数据。
+- 支持通过 YPI Browser Share 工具执行受控命令：`click`、`type`、`scroll`、`navigate`。
+- 通过后台长轮询和 Chrome alarms 兜底接收已批准命令，弹窗无需一直打开。
+- 在未绑定、已绑定、只读/允许操作等状态下清晰展示谁可以查看或操作当前标签页。
+- 风险操作始终由 ypi 侧确认流程保护。
 
-## Requirements
+## 快速安装
 
-- Chrome or a Chromium-based browser with extension developer mode.
-- ypi web running locally or at a trusted custom address:
+这是一个未上架 Chrome Web Store 的开发版扩展，需要以“加载已解压的扩展程序”的方式安装。
 
-```bash
-ypi
-# or from yolk-pi-web source:
-npm run dev
-```
+1. 确保本机已经能运行 ypi web：
 
-Default bridge URL: `http://localhost:30141`. The popup can save and test another `http://` or `https://` base URL, including a custom port, LAN IP, HTTPS reverse proxy, or reverse-proxy path prefix such as `https://example.com/ypi`.
+   ```bash
+   ypi
+   ```
 
-## Install in Chrome
+   默认服务地址为 `http://localhost:30141`。
 
-1. Open Chrome Extensions:
-   - `chrome://extensions/`
-2. Enable **Developer mode**.
-3. Click **Load unpacked**.
-4. Select this directory:
+2. 打开 Chrome 扩展管理页：
 
-```text
-~/gitProjects/ypi-browser-share-extension
-```
+   ```text
+   chrome://extensions/
+   ```
 
-5. Pin **YPI Browser Share** if desired.
+3. 开启右上角 **开发者模式**。
+4. 点击 **加载已解压的扩展程序**。
+5. 选择本项目目录，也就是包含 `manifest.json` 的目录。
+6. 建议把 **YPI Browser Share** 固定到 Chrome 工具栏，方便分享页面。
 
-## How to use
+更详细的安装、升级、卸载和常见问题说明见：[INSTALL.md](./INSTALL.md)。
 
-### 1. Start ypi web
+## 使用方法
 
-Start ypi locally and open the target chat/session.
+### 1. 启动 ypi web
+
+先启动 ypi，并打开要绑定页面的目标聊天/会话。
 
 ```bash
 ypi
 ```
 
-or in the ypi web source repo:
+如果你从 `yolk-pi-web` 源码仓库启动，也可以使用：
 
 ```bash
 npm run dev
 ```
 
-If ypi web is not on `http://localhost:30141`, open the extension popup, enter the ypi web base URL under **蛋黄派服务地址**, then click **保存并测试**. The extension normalizes the URL, preserves any path prefix, requests Chrome host permission for non-default origins, and tests `/api/browser-share/health` before saving.
+如果 ypi web 不在默认地址 `http://localhost:30141`，请打开扩展弹窗，在 **蛋黄派服务地址** 中输入实际服务地址，然后点击 **保存并测试**。扩展会规范化 URL、保留路径前缀、在非默认来源上请求 Chrome host permission，并通过 `/api/browser-share/health` 做连通性检查。
 
-### 2. Generate a share code in Chrome
-
-1. Navigate to the page you want to share.
-2. Click the **YPI Browser Share** extension icon.
-3. Keep the default read-only mode, or enable **允许操作** if you want to allow controlled actions.
-4. Click **分享当前页**. Chrome should keep showing its debugger infobar while the share is active.
-5. The popup and tab badge show `CODE`/pending state until a ypi chat binds the code. Copy the displayed short code, for example:
+支持的地址可以是自定义端口、局域网 IP、HTTPS 反向代理或带路径前缀的代理地址，例如：
 
 ```text
-ABC-123
+https://example.com/ypi
 ```
 
-### 3. Bind the code in the correct YPI chat/session
+### 2. 在 Chrome 中生成分享码
 
-1. Go to the exact YPI chat/session that should receive the page.
-2. Click **绑定浏览器分享** in the chat input toolbar.
-3. Paste the share code.
-4. Click **绑定**.
+1. 打开要分享给 YPI 的网页。
+2. 点击工具栏中的 **YPI Browser Share** 扩展图标。
+3. 默认保持只读模式；如果希望允许 agent 执行受控操作，可以开启 **允许操作**。
+4. 点击 **分享当前页**。
+5. Chrome 应显示 debugger 提示条，扩展弹窗和标签页徽标会显示 `CODE`/等待绑定状态。
+6. 复制弹窗中的短分享码，例如：
 
-The share is bound only to that current session. This is the main safety mechanism to avoid sharing the page to the wrong chat when multiple sessions are open. After binding, the popup and ypi Browser Share panel display the service base URL, the bound session short id, the permission mode, and whether the persistent debugger is attached.
+   ```text
+   ABC-123
+   ```
 
-You can also bind from a brand-new YPI chat before sending the first message. YPI web will lazily create a real empty chat/session, bind the share to it, and reuse that same session for the first prompt so first-turn Browser Share tools can inspect the page. After the first prompt, the chat title is seeded from that first user message rather than staying untitled.
+### 3. 在正确的 YPI 会话中绑定分享码
 
-### 4. Use with the agent
+1. 回到应接收该页面的 YPI 聊天/会话。
+2. 点击聊天输入区工具栏中的 **绑定浏览器分享**。
+3. 粘贴分享码。
+4. 点击 **绑定**。
 
-Once bound, the agent can use Browser Share tools in that session:
+分享只会绑定到当前 YPI 会话。这是避免多个会话同时打开时误分享给错误聊天的主要安全机制。绑定后，扩展弹窗和 YPI Browser Share 面板会显示服务地址、会话短 ID、权限模式以及 persistent debugger 是否已附加。
+
+也可以在全新的 YPI 聊天中先绑定分享码再发送第一条消息。YPI web 会延迟创建真实空会话，将分享绑定到该会话，并让第一轮 Browser Share 工具能够检查页面。
+
+### 4. 与 agent 配合使用
+
+绑定完成后，当前会话中的 agent 可以使用以下 Browser Share 工具：
 
 - `browser_share_status`
 - `browser_share_snapshot`
@@ -100,91 +105,93 @@ Once bound, the agent can use Browser Share tools in that session:
 - `browser_share_scroll`
 - `browser_share_navigate`
 
-Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension and ypi waits for a terminal result (`succeeded`, `failed`, `rejected`, or `timeout`, default 90 seconds) instead of returning only a queued command. In read-only mode every action requires one-time confirmation; in interactive mode `type` and `navigate` still require confirmation while `click` and `scroll` can run directly. If the persistent debugger is detached, blocked, or failed, action commands fail with a clear message instead of silently falling back to a less-visible path.
+只读工具可以检查共享页面快照。操作工具会向扩展发送命令，并等待终态结果（`succeeded`、`failed`、`rejected` 或 `timeout`，默认 90 秒），而不是只返回“已排队”。
 
-## Security and privacy
+在只读模式下，所有操作都需要一次性确认；在允许操作模式下，`type` 和 `navigate` 仍需要确认，`click` 和 `scroll` 可以直接执行。如果 persistent debugger 已分离、被阻塞或失败，操作命令会明确失败，不会静默降级到不明显的执行路径。
 
-The extension is designed for explicit sharing with a trusted ypi web service:
+## 安全与隐私
 
-- It has default host permissions only for:
+该扩展面向“用户明确分享给可信 ypi web 服务”的场景设计：
+
+- 默认 host permissions 仅包含：
   - `http://localhost:30141/*`
   - `http://127.0.0.1:30141/*`
-- Custom service addresses use Chrome runtime optional host permission (`http://*/*` / `https://*/*`) and are requested only when the user saves that address.
-- It does not request `<all_urls>` default host access.
-- The main extension manifest includes Chrome `debugger` permission and uses CDP as the primary capture/action path for the active shared tab.
-- Debugger attach is persistent for the active share. It is released only when the user stops sharing, ypi unbinds/replaces/expires the share, the tab closes, ypi reports a tombstone/not-found share, or Chrome/another debugger takes over.
-- The Chrome debugger infobar, tab-scoped badge, popup card, and ypi Browser Share panel are the intended visible signals that the tab is shared and who can operate it.
-- Screenshot data can be captured through CDP with size bounds and is sent through the existing Browser Share bridge with the rest of the sanitized snapshot.
-- It injects the content script only after the user clicks share, as a fallback/supplement for readable snapshots; action commands do not silently fall back when persistent debugger is unavailable.
-- Share codes are short-lived and single-use on the ypi side.
-- Agent tools are scoped to the current ypi session binding and do not accept arbitrary `shareId` input.
-- The snapshot collector refuses to include sensitive field values such as:
-  - password fields
-  - card/CVV/payment-like fields
-  - token/secret/OTP-like fields
-  - hidden field values
-- It does not read cookies or localStorage.
+- 自定义服务地址使用 Chrome runtime optional host permission（`http://*/*` / `https://*/*`），只在用户保存该地址时请求。
+- 不默认请求 `<all_urls>` 站点访问权限。
+- manifest 包含 Chrome `debugger` 权限，并使用 CDP 作为当前共享标签页的主要采集和操作路径。
+- 分享期间 debugger 会持续附加；只有在用户停止分享、ypi 解绑/替换/过期分享、标签页关闭、ypi 返回分享不存在或 Chrome/其他 debugger 接管时才会释放。
+- Chrome debugger 提示条、标签页徽标、扩展弹窗和 YPI Browser Share 面板共同作为页面被分享以及操作者身份的可见信号。
+- 截图数据通过 CDP 受限采集，并随脱敏快照通过现有 Browser Share 桥接发送。
+- 内容脚本只会在用户点击分享后注入，作为可读快照的补充/兜底；当 persistent debugger 不可用时，操作命令不会静默兜底执行。
+- 分享码在 ypi 侧短时有效且只能使用一次。
+- Agent 工具只作用于当前 YPI 会话绑定，不接受任意 `shareId` 输入。
+- 快照采集会拒绝包含敏感字段值，例如：
+  - 密码字段；
+  - 银行卡、CVV、支付相关字段；
+  - token、secret、OTP 等字段；
+  - 隐藏字段值。
+- 不读取 cookies 或 localStorage。
 
-## Current limitations
+## 当前限制
 
-- This is an unpacked-extension MVP, not a Chrome Web Store package.
-- Command transport is best-effort background long-polling with a Chrome alarms fallback; the popup is status/manual-control UI and is not required to stay open for action execution.
-- MV3 service workers can still be suspended by Chrome, so command execution may pause until the next poll/alarm wakeup. The popup shows last poll, last snapshot, transport status, and the most recent command when available.
-- Future transport options include an offscreen document, WebSocket, or SSE if MV3 best-effort polling is not reliable enough.
-- Chrome shows a debugger infobar while CDP is attached. DevTools or another debugger can conflict with attach attempts; in that state the popup and ypi UI show a debugger error and action commands fail until the user closes the conflict and retries/re-shares.
-- New shares use the saved service address. If an active share was created before changing settings, stop and recreate the share to move it to the new ypi service. Existing active shares continue to use the base URL captured at creation time.
-- ypi web keeps Browser Share state in memory. If ypi restarts, the extension may receive `not_found`/detach control and ask you to share the tab again.
+- 当前是未打包发布的开发版扩展，不是 Chrome Web Store 安装包。
+- 命令传输使用后台长轮询和 Chrome alarms 兜底；弹窗只是状态和手动控制界面，不要求一直打开。
+- Manifest V3 service worker 仍可能被 Chrome 挂起，因此命令执行可能暂停到下一次 poll/alarm 唤醒。弹窗会展示最近轮询、最近快照、传输状态和最近命令信息。
+- 如果后续需要更可靠的传输，可以考虑 offscreen document、WebSocket 或 SSE。
+- CDP 附加期间 Chrome 会显示 debugger 提示条。DevTools 或其他使用 debugger 的扩展可能与附加冲突；此时弹窗和 YPI UI 会显示 debugger 错误，直到用户关闭冲突来源并重试/重新分享。
+- 新分享会使用当前保存的服务地址。修改设置前创建的活跃分享仍使用创建时的 base URL，需要停止并重新分享才能切换到新服务地址。
+- ypi web 当前在内存中保存 Browser Share 状态。如果 ypi 重启，扩展可能收到 `not_found`/detach 控制，并要求重新分享标签页。
 
-## Development
+## 开发与校验
 
-Validate the extension project:
+校验扩展项目：
 
 ```bash
 npm run build
 ```
 
-The build script currently validates the manifest and required source files.
+当前 build 脚本会校验 manifest 和必需源码文件。
 
-Project structure:
+项目结构：
 
 ```text
 manifest.json
-src/popup/                 # popup UI
-src/service-worker/         # bridge calls and command polling
-src/content/                # page snapshot and command execution
-scripts/validate.mjs        # lightweight validation
+src/popup/                 # 弹窗 UI
+src/service-worker/        # 桥接调用与命令轮询
+src/content/               # 页面快照与命令执行
+scripts/validate.mjs       # 轻量校验脚本
 ```
 
-## Troubleshooting
+## 故障排查
 
-### The popup says ypi is unavailable
+### 扩展弹窗提示 ypi 不可用
 
-- Make sure ypi web is running at the popup's configured service address.
-- Open `<configured-base-url>/api/browser-share/health` in the browser; it should return JSON with `ok: true`.
-- If you use a LAN IP, custom domain, or reverse proxy, click **保存并测试** again and accept the Chrome host permission prompt.
+- 确认 ypi web 已在弹窗配置的服务地址运行。
+- 在浏览器中打开 `<configured-base-url>/api/browser-share/health`，应返回包含 `ok: true` 的 JSON。
+- 如果使用局域网 IP、自定义域名或反向代理，请再次点击 **保存并测试**，并接受 Chrome host permission 提示。
 
-### The share code does not bind
+### 分享码无法绑定
 
-- Share codes expire and are single-use.
-- Generate a new code from the extension popup.
-- Make sure you paste the code into the intended YPI chat/session.
+- 分享码会过期且只能使用一次。
+- 从扩展弹窗重新生成分享码。
+- 确认分享码粘贴到了目标 YPI 聊天/会话。
 
-### The agent cannot see the page
+### Agent 看不到页面
 
-- Confirm the Browser Share pill in the YPI chat input shows a bound Chrome page.
-- Click **刷新快照** in the extension popup.
-- Ask the agent to call `browser_share_status` first.
+- 确认 YPI 聊天输入区的 Browser Share 标识显示已绑定 Chrome 页面。
+- 在扩展弹窗点击 **刷新快照**。
+- 先让 agent 调用 `browser_share_status` 检查状态。
 
-### An action command does not execute
+### 操作命令没有执行
 
-- Check the Browser Share panel in ypi for pending approval.
-- Click **允许一次** for the command.
-- Open the popup to inspect lifecycle, operator, debugger, last poll, transport status, and last command metadata.
-- If debugger shows detached/blocked/failed, close DevTools or other debugger users, then retry or stop and share the tab again. Browser Share intentionally does not execute action commands without the persistent debugger.
-- Background long-polling should pick up approved commands without keeping the popup open; click **刷新快照** as a manual fallback if Chrome has suspended the service worker.
+- 检查 ypi 中的 Browser Share 面板是否有待批准命令。
+- 对命令点击 **允许一次**。
+- 打开扩展弹窗，查看生命周期、操作者、debugger、最近轮询、传输状态和最近命令元数据。
+- 如果 debugger 显示 detached/blocked/failed，关闭 DevTools 或其他使用 debugger 的扩展，然后重试或停止后重新分享。Browser Share 不会在缺少 persistent debugger 的情况下执行操作命令。
+- 后台长轮询通常无需保持弹窗打开也能接收已批准命令；如果 Chrome 挂起了 service worker，可点击 **刷新快照** 作为手动兜底。
 
-### The debugger infobar disappeared or ypi says detach requested
+### debugger 提示条消失，或 ypi 提示请求分离
 
-- If you clicked **停止分享并释放 debugger**, unbound in ypi, closed the tab, or let an unbound code expire, this is expected.
-- If ypi web restarted, the in-memory share may be gone; stop the stale share and generate a new code.
-- If Chrome reports another debugger took over, close DevTools/other extensions that use debugger and share again.
+- 如果你点击了 **停止分享并释放 debugger**、在 ypi 中解绑、关闭了标签页，或未绑定分享码已过期，这是预期行为。
+- 如果 ypi web 重启，内存中的分享状态可能已丢失；请停止旧分享并重新生成分享码。
+- 如果 Chrome 提示另一个 debugger 接管，请关闭 DevTools 或其他使用 debugger 的扩展后重新分享。
