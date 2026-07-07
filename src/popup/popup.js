@@ -12,14 +12,20 @@ const baseUrlEl = document.getElementById("baseUrl");
 const saveBaseUrlEl = document.getElementById("saveBaseUrl");
 const resetBaseUrlEl = document.getElementById("resetBaseUrl");
 const activeShareBox = document.getElementById("activeShareBox");
+const lifecyclePillEl = document.getElementById("lifecyclePill");
 const activeShareTitleEl = document.getElementById("activeShareTitle");
 const activeShareUrlEl = document.getElementById("activeShareUrl");
+const operatorSummaryEl = document.getElementById("operatorSummary");
+const operatorInfoEl = document.getElementById("operatorInfo");
 const activeBaseUrlEl = document.getElementById("activeBaseUrl");
 const permissionModeEl = document.getElementById("permissionMode");
+const debuggerStatusEl = document.getElementById("debuggerStatus");
+const lastHeartbeatEl = document.getElementById("lastHeartbeat");
 const lastPollEl = document.getElementById("lastPoll");
 const lastSnapshotEl = document.getElementById("lastSnapshot");
 const transportStatusEl = document.getElementById("transportStatus");
 const lastCommandEl = document.getElementById("lastCommand");
+const fixedBaseUrlNoteEl = document.getElementById("fixedBaseUrlNote");
 
 function send(message) {
   return chrome.runtime.sendMessage(message).then((response) => {
@@ -60,7 +66,6 @@ function isDefaultBaseUrl(baseUrl) {
 
 function permissionOriginPattern(baseUrl) {
   const url = new URL(normalizeBaseUrl(baseUrl));
-  // Chrome match patterns do not include ports. Request scheme + host so custom ports and reverse-proxy paths work.
   return `${url.protocol}//${url.hostname}/*`;
 }
 
@@ -80,6 +85,66 @@ function truncate(value, maxLength = 80) {
   const text = String(value || "").trim();
   if (!text) return "—";
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+}
+
+function shortSessionId(value) {
+  const text = String(value || "").trim();
+  if (!text) return "—";
+  return text.length <= 14 ? text : `${text.slice(0, 8)}…${text.slice(-4)}`;
+}
+
+function lifecycleLabel(status) {
+  const labels = {
+    pending_code: "待绑定",
+    bound: "已绑定",
+    stale: "心跳过期",
+    offline: "服务离线",
+    stopped: "已停止",
+    unbound: "已解绑",
+    replaced: "已替换",
+    expired: "已过期",
+    tab_closed: "tab 已关闭",
+    not_found: "服务端缺失",
+  };
+  return labels[status] || status || "待绑定";
+}
+
+function debuggerLabel(debuggerState = {}) {
+  const state = debuggerState.state || (debuggerState.attached ? "attached" : "unknown");
+  const labels = {
+    attached: "常驻 debugger 已连接",
+    attaching: "正在连接 debugger",
+    detached: "Chrome debugger 未连接",
+    blocked: "Chrome debugger 被占用/阻止",
+    failed: "Chrome debugger 连接失败",
+    unsupported: "不支持 debugger",
+    unknown: "debugger 状态未知",
+  };
+  const details = [
+    labels[state] || state,
+    debuggerState.persistent ? "persistent" : null,
+    debuggerState.attachedAt ? `连接 ${formatTime(debuggerState.attachedAt)}` : null,
+    debuggerState.detachedAt ? `断开 ${formatTime(debuggerState.detachedAt)}` : null,
+    debuggerState.detachReason || debuggerState.lastError ? truncate(debuggerState.detachReason || debuggerState.lastError, 90) : null,
+  ].filter(Boolean);
+  return details.join(" · ");
+}
+
+function permissionLabel(mode) {
+  return mode === "interactive"
+    ? "interactive（click/scroll 可自动执行；type/navigate 仍需你在 ypi 中允许一次）"
+    : "readonly（所有操作都需要你在 ypi 中允许一次）";
+}
+
+function allowedCommandsText(operator, permissionMode) {
+  const autoAllowed = Array.isArray(operator?.autoAllowedCommands) ? operator.autoAllowedCommands : [];
+  const approvalRequired = Array.isArray(operator?.approvalRequiredCommands) && operator.approvalRequiredCommands.length
+    ? operator.approvalRequiredCommands
+    : ["click", "type", "scroll", "navigate"];
+  if (permissionMode === "interactive") {
+    return `自动：${autoAllowed.length ? autoAllowed.join("/") : "click/scroll"}；需允许一次：${approvalRequired.join("/")}`;
+  }
+  return `需允许一次：${approvalRequired.join("/")}`;
 }
 
 async function getStoredSettings() {
@@ -155,6 +220,37 @@ function renderShareCode(share) {
   expiresEl.textContent = share.expiresAt ? `有效期至 ${formatTime(share.expiresAt)}` : "分享码单次使用";
 }
 
+function renderLifecyclePill(share) {
+  const lifecycleStatus = share.lifecycleStatus || (share.boundSessionId ? "bound" : "pending_code");
+  const debuggerState = share.debugger || {};
+  const transport = share.transport || {};
+  lifecyclePillEl.className = "pill";
+  if (debuggerState.state && debuggerState.state !== "attached") lifecyclePillEl.classList.add("error");
+  else if (debuggerState.attached === false) lifecyclePillEl.classList.add("error");
+  else if (transport.serviceOnline === false || transport.status === "offline" || transport.status === "error" || lifecycleStatus === "offline" || lifecycleStatus === "stale") lifecyclePillEl.classList.add("offline");
+  else if (lifecycleStatus === "bound") lifecyclePillEl.classList.add("ok");
+  else lifecyclePillEl.classList.add("pending");
+  lifecyclePillEl.textContent = lifecycleLabel(lifecycleStatus);
+}
+
+function renderOperator(share, activeBaseUrl) {
+  const operator = share.operator || {};
+  const permissionMode = operator.permissionMode || share.permissionMode || "readonly";
+  const boundSessionId = operator.boundSessionId || share.boundSessionId;
+  const isBound = operator.bindingStatus === "bound" || Boolean(boundSessionId) || share.lifecycleStatus === "bound";
+  if (isBound) {
+    const session = operator.boundSessionLabel || shortSessionId(boundSessionId);
+    operatorSummaryEl.textContent = `已绑定到 ypi session ${session}。Agent 可读取快照；${permissionMode === "interactive" ? "click/scroll 可自动执行，type/navigate 仍需允许一次。" : "所有操作都需要你在 ypi 中允许一次。"}`;
+    operatorSummaryEl.className = "notice success";
+    operatorInfoEl.textContent = `ypi ${truncate(operator.serviceBaseUrl || activeBaseUrl, 70)} · session ${session}`;
+  } else {
+    operatorSummaryEl.textContent = "常驻分享已开启。当前无人可操作；请把分享码绑定到目标 ypi chat/session。";
+    operatorSummaryEl.className = "notice warning-bg";
+    operatorInfoEl.textContent = "尚未绑定；无人可操作，仅分享码可绑定一次";
+  }
+  permissionModeEl.textContent = `${permissionLabel(permissionMode)} · ${allowedCommandsText(operator, permissionMode)}`;
+}
+
 function renderActiveShare(share, settingsBaseUrl = DEFAULT_BASE_URL) {
   if (!share?.shareId) {
     activeShareBox.classList.add("hidden");
@@ -166,16 +262,21 @@ function renderActiveShare(share, settingsBaseUrl = DEFAULT_BASE_URL) {
   const command = share.lastCommand || transport.lastCommand;
   const activeBaseUrl = share.baseUrl || settingsBaseUrl;
   activeShareBox.classList.remove("hidden");
+  renderLifecyclePill(share);
+  renderOperator(share, activeBaseUrl);
   activeShareTitleEl.textContent = truncate(share.tab?.title || "当前分享页", 70);
   activeShareUrlEl.textContent = truncate(share.tab?.url || share.tab?.origin, 95);
   activeBaseUrlEl.textContent = truncate(activeBaseUrl, 95);
-  permissionModeEl.textContent = share.permissionMode === "interactive" ? "interactive（click/scroll 可自动执行；type/navigate 仍需 ypi 确认）" : "readonly（所有操作需 ypi 确认）";
+  debuggerStatusEl.textContent = debuggerLabel(share.debugger || {});
+  debuggerStatusEl.className = (share.debugger?.state && share.debugger.state !== "attached") || share.debugger?.attached === false ? "danger-text" : "";
+  lastHeartbeatEl.textContent = formatTime(transport.lastHeartbeatAt || transport.updatedAt);
   lastPollEl.textContent = formatTime(transport.lastPollAt || transport.lastPollStartedAt);
   lastSnapshotEl.textContent = formatTime(share.lastSnapshotAt || transport.lastSnapshotAt);
-  transportStatusEl.textContent = transport.lastError ? `${transport.status || "error"}: ${truncate(transport.lastError, 70)}` : (transport.status || "best-effort background polling");
+  transportStatusEl.textContent = transport.lastError ? `${transport.status || "error"}: ${truncate(transport.lastError, 90)}` : (transport.status || "best-effort background polling");
   lastCommandEl.textContent = command
-    ? `${command.type || "command"} ${command.ok ? "成功" : "失败"} · ${truncate(command.message, 60)} · ${formatTime(command.completedAt)}`
+    ? `${command.type || "command"} ${command.ok ? "成功" : "失败"} · ${truncate(command.message, 70)} · ${formatTime(command.completedAt)}`
     : "—";
+  fixedBaseUrlNoteEl.classList.toggle("hidden", normalizeBaseUrl(activeBaseUrl) === normalizeBaseUrl(settingsBaseUrl));
   renderShareCode(share);
 }
 
@@ -266,10 +367,10 @@ baseUrlEl.addEventListener("input", () => {
 
 document.getElementById("share").addEventListener("click", async () => {
   errorEl.textContent = "";
-  statusEl.textContent = "正在采集当前页安全快照…";
+  statusEl.textContent = "正在为当前 tab 开启常驻 Browser Share / Chrome debugger…";
   try {
     const share = await send({ type: "YPI_CREATE_SHARE", permissionMode: interactiveEl.checked ? "interactive" : "readonly" });
-    statusEl.textContent = "分享码已生成。请在目标 ypi chat/session 绑定；后台轮询已启动。";
+    statusEl.textContent = "常驻分享已开启。当前无人可操作；请在目标 ypi chat/session 绑定分享码。";
     renderActiveShare(share, normalizeBaseUrl(baseUrlEl.value));
   } catch (error) {
     errorEl.textContent = String(error);
@@ -281,7 +382,7 @@ document.getElementById("refresh").addEventListener("click", async () => {
   errorEl.textContent = "";
   try {
     await send({ type: "YPI_REFRESH_SNAPSHOT" });
-    statusEl.textContent = "快照已刷新。";
+    statusEl.textContent = "快照已刷新，Chrome debugger 会保持连接。";
     await load();
   } catch (error) {
     errorEl.textContent = String(error);
@@ -291,7 +392,7 @@ document.getElementById("refresh").addEventListener("click", async () => {
 document.getElementById("stop").addEventListener("click", async () => {
   errorEl.textContent = "";
   await send({ type: "YPI_STOP_SHARE" });
-  statusEl.textContent = "已停止本地分享。";
+  statusEl.textContent = "已停止本地分享并释放 debugger。";
   renderActiveShare(null);
 });
 

@@ -25,19 +25,27 @@
     <label class="row"><input id="interactive" type="checkbox" /> 允许操作（高风险仍需 ypi 确认）</label>
     <button id="share">分享当前页</button>
     <button id="refresh">刷新快照</button>
-    <button id="stop" class="danger">停止分享</button>
+    <button id="stop" class="danger">停止分享并释放 debugger</button>
     <section id="activeShareBox" class="panel hidden">
-      <h2>当前分享状态</h2>
+      <div class="panel-heading">
+        <h2>当前分享状态</h2>
+        <span id="lifecyclePill" class="pill">—</span>
+      </div>
       <div id="activeShareTitle" class="title"></div>
       <div id="activeShareUrl" class="url"></div>
+      <p id="operatorSummary" class="notice">—</p>
       <dl>
+        <div><dt>可操作对象</dt><dd id="operatorInfo">—</dd></div>
         <div><dt>服务地址</dt><dd id="activeBaseUrl">—</dd></div>
         <div><dt>权限模式</dt><dd id="permissionMode">—</dd></div>
+        <div><dt>Debugger</dt><dd id="debuggerStatus">—</dd></div>
+        <div><dt>最近心跳</dt><dd id="lastHeartbeat">—</dd></div>
         <div><dt>最近轮询</dt><dd id="lastPoll">—</dd></div>
         <div><dt>最近快照</dt><dd id="lastSnapshot">—</dd></div>
         <div><dt>传输状态</dt><dd id="transportStatus">—</dd></div>
         <div><dt>最近命令</dt><dd id="lastCommand">—</dd></div>
       </dl>
+      <p id="fixedBaseUrlNote" class="muted small hidden">当前分享继续使用创建时固化的服务地址，设置变化不会影响它。</p>
       <p class="muted small">命令由后台 service worker best-effort 长轮询接收；popup 可关闭。</p>
     </section>
     <section id="codeBox" class="code-box hidden">

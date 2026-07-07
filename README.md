@@ -8,13 +8,16 @@ This project is intentionally separate from `@alan-zhao/yolk-pi-web` so it is no
 
 - Lets the user click **分享当前页** in Chrome and generate a short one-time share code.
 - Lets the user paste that share code into the target YPI chat/session to bind the page explicitly.
+- Attaches Chrome debugger to the selected tab for the lifetime of an active share, so Chrome's debugger infobar remains a visible sharing signal.
 - Sends sanitized page snapshots to local ypi:
   - URL/title/origin
   - visible text summary
   - current selection
   - safe interactive element summaries
-- Supports controlled commands (`click`, `type`, `scroll`, `navigate`) through YPI Browser Share tools.
+  - bounded debugger/screenshot metadata when available
+- Supports controlled commands (`click`, `type`, `scroll`, `navigate`) through YPI Browser Share tools using the persistent debugger.
 - Receives approved commands through background best-effort long-polling with a Chrome alarms wakeup fallback, so the popup is not required to stay open.
+- Shows who can operate the tab: no one before binding, then the bound ypi service/session and permission mode after binding.
 - Keeps risky actions behind ypi-side confirmation.
 
 ## Requirements
@@ -67,8 +70,8 @@ If ypi web is not on `http://localhost:30141`, open the extension popup, enter t
 1. Navigate to the page you want to share.
 2. Click the **YPI Browser Share** extension icon.
 3. Keep the default read-only mode, or enable **允许操作** if you want to allow controlled actions.
-4. Click **分享当前页**.
-5. Copy the displayed short code, for example:
+4. Click **分享当前页**. Chrome should keep showing its debugger infobar while the share is active.
+5. The popup and tab badge show `CODE`/pending state until a ypi chat binds the code. Copy the displayed short code, for example:
 
 ```text
 ABC-123
@@ -81,7 +84,7 @@ ABC-123
 3. Paste the share code.
 4. Click **绑定**.
 
-The share is bound only to that current session. This is the main safety mechanism to avoid sharing the page to the wrong chat when multiple sessions are open.
+The share is bound only to that current session. This is the main safety mechanism to avoid sharing the page to the wrong chat when multiple sessions are open. After binding, the popup and ypi Browser Share panel display the service base URL, the bound session short id, the permission mode, and whether the persistent debugger is attached.
 
 You can also bind from a brand-new YPI chat before sending the first message. YPI web will lazily create a real empty chat/session, bind the share to it, and reuse that same session for the first prompt so first-turn Browser Share tools can inspect the page. After the first prompt, the chat title is seeded from that first user message rather than staying untitled.
 
@@ -97,7 +100,7 @@ Once bound, the agent can use Browser Share tools in that session:
 - `browser_share_scroll`
 - `browser_share_navigate`
 
-Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension and ypi waits for a terminal result (`succeeded`, `failed`, `rejected`, or `timeout`, default 90 seconds) instead of returning only a queued command. In read-only mode every action requires one-time confirmation; in interactive mode `type` and `navigate` still require confirmation while `click` and `scroll` can run directly.
+Read-only tools can inspect the shared page snapshot. Action tools create commands for the extension and ypi waits for a terminal result (`succeeded`, `failed`, `rejected`, or `timeout`, default 90 seconds) instead of returning only a queued command. In read-only mode every action requires one-time confirmation; in interactive mode `type` and `navigate` still require confirmation while `click` and `scroll` can run directly. If the persistent debugger is detached, blocked, or failed, action commands fail with a clear message instead of silently falling back to a less-visible path.
 
 ## Security and privacy
 
@@ -109,8 +112,10 @@ The extension is designed for explicit sharing with a trusted ypi web service:
 - Custom service addresses use Chrome runtime optional host permission (`http://*/*` / `https://*/*`) and are requested only when the user saves that address.
 - It does not request `<all_urls>` default host access.
 - The main extension manifest includes Chrome `debugger` permission and uses CDP as the primary capture/action path for the active shared tab.
+- Debugger attach is persistent for the active share. It is released only when the user stops sharing, ypi unbinds/replaces/expires the share, the tab closes, ypi reports a tombstone/not-found share, or Chrome/another debugger takes over.
+- The Chrome debugger infobar, tab-scoped badge, popup card, and ypi Browser Share panel are the intended visible signals that the tab is shared and who can operate it.
 - Screenshot data can be captured through CDP with size bounds and is sent through the existing Browser Share bridge with the rest of the sanitized snapshot.
-- It injects the content script only after the user clicks share, as a fallback/supplement to debugger capture.
+- It injects the content script only after the user clicks share, as a fallback/supplement for readable snapshots; action commands do not silently fall back when persistent debugger is unavailable.
 - Share codes are short-lived and single-use on the ypi side.
 - Agent tools are scoped to the current ypi session binding and do not accept arbitrary `shareId` input.
 - The snapshot collector refuses to include sensitive field values such as:
@@ -126,8 +131,9 @@ The extension is designed for explicit sharing with a trusted ypi web service:
 - Command transport is best-effort background long-polling with a Chrome alarms fallback; the popup is status/manual-control UI and is not required to stay open for action execution.
 - MV3 service workers can still be suspended by Chrome, so command execution may pause until the next poll/alarm wakeup. The popup shows last poll, last snapshot, transport status, and the most recent command when available.
 - Future transport options include an offscreen document, WebSocket, or SSE if MV3 best-effort polling is not reliable enough.
-- Chrome shows a debugger infobar while CDP is attached, and DevTools/other debuggers can conflict with attach attempts; the extension falls back to content-script/tabs behavior when possible.
-- New shares use the saved service address. If an active share was created before changing settings, stop and recreate the share to move it to the new ypi service.
+- Chrome shows a debugger infobar while CDP is attached. DevTools or another debugger can conflict with attach attempts; in that state the popup and ypi UI show a debugger error and action commands fail until the user closes the conflict and retries/re-shares.
+- New shares use the saved service address. If an active share was created before changing settings, stop and recreate the share to move it to the new ypi service. Existing active shares continue to use the base URL captured at creation time.
+- ypi web keeps Browser Share state in memory. If ypi restarts, the extension may receive `not_found`/detach control and ask you to share the tab again.
 
 ## Development
 
@@ -173,5 +179,12 @@ scripts/validate.mjs        # lightweight validation
 
 - Check the Browser Share panel in ypi for pending approval.
 - Click **允许一次** for the command.
-- Open the popup to inspect last poll, transport status, and last command metadata.
+- Open the popup to inspect lifecycle, operator, debugger, last poll, transport status, and last command metadata.
+- If debugger shows detached/blocked/failed, close DevTools or other debugger users, then retry or stop and share the tab again. Browser Share intentionally does not execute action commands without the persistent debugger.
 - Background long-polling should pick up approved commands without keeping the popup open; click **刷新快照** as a manual fallback if Chrome has suspended the service worker.
+
+### The debugger infobar disappeared or ypi says detach requested
+
+- If you clicked **停止分享并释放 debugger**, unbound in ypi, closed the tab, or let an unbound code expire, this is expected.
+- If ypi web restarted, the in-memory share may be gone; stop the stale share and generate a new code.
+- If Chrome reports another debugger took over, close DevTools/other extensions that use debugger and share again.
